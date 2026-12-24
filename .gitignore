@@ -1,0 +1,18 @@
+# 运行产物：本地保留，不进 git
+runs/
+sandbox/
+
+# 汇总产物：体积小但依赖 runs，默认不进
+exports/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
