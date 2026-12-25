@@ -87,6 +87,8 @@ def main():
     ap.add_argument("--xlog", action="store_true", help="横轴取对数")
     ap.add_argument("--smooth", type=int, default=None, help="EMA 窗口（只影响绘图）")
     ap.add_argument("--tag", default=None, help="输出文件名（默认 curves）")
+    ap.add_argument("--band", action="store_true",
+                    help="把 90%→99% 的跃迁区间涂成浅色带（默认关）")
     ap.add_argument("--dpi", type=int, default=150)
     ap.add_argument("--list", action="store_true", help="只列可用指标")
     ap.add_argument("--dry-run", action="store_true", help="只打印计划")
@@ -133,6 +135,18 @@ def main():
         grok = next((int(s) for s, a in zip(cols["step"], cols["val_acc"])
                      if a >= 0.9), None)
 
+    # 跃迁区间：首达 90% 到首达 99% 之间，用来表示"跃迁有多宽"而不只是一个点
+    band = None
+    if args.band and "val_acc" in cols:
+        reach = {}
+        for thr in (0.9, 0.99):
+            for s, a in zip(cols["step"], cols["val_acc"]):
+                if a >= thr:
+                    reach[thr] = s
+                    break
+        if 0.9 in reach and 0.99 in reach:
+            band = (reach[0.9], reach[0.99])
+
     if args.dry_run:
         print(f"run        {run_dir.name}")
         print(f"指标列     {len(numeric_cols)} 列可用：{', '.join(numeric_cols)}")
@@ -154,6 +168,9 @@ def main():
     axes = axes[0]
     step = cols["step"]
     for ax, (title, series, ylog, ylim) in zip(axes, panels):
+        if band:
+            ax.axvspan(band[0], band[1], color="#e59866", alpha=.22, lw=0,
+                       label=f"跃迁 {band[0]}–{band[1]}")
         for s in series:
             y = ema(cols[s], args.smooth) if args.smooth else cols[s]
             ax.plot(step, y, label=kit.LABELS.get(s, s), lw=1.5)
@@ -167,13 +184,13 @@ def main():
             ax.set_ylim(*ylim)
         ax.legend()
         if grok:
-            ax.axvline(grok, ls="--", lw=.9, c="#c0392b", alpha=.55)
+            ax.axvline(grok, ls="--", lw=1.25, c="#7d1a0e", alpha=1.0)
             # 标注放线左侧，避免被线穿过；头顶留一点空再画
             ax.annotate(f"顿悟 {grok}", xy=(grok, ax.get_ylim()[1]),
                         xytext=(-5, -12), textcoords="offset points",
-                        fontsize=8, color="#c0392b", va="top", ha="right",
+                        fontsize=8, color="#7d1a0e", va="top", ha="right",
                         bbox=dict(boxstyle="round,pad=0.2", fc="white",
-                                  ec="#c0392b", lw=.4, alpha=1.0))
+                                  ec="#7d1a0e", lw=.5, alpha=1.0))
     fig.tight_layout()
     outdir.mkdir(parents=True, exist_ok=True)
     fig.savefig(target, dpi=args.dpi)

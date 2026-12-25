@@ -228,13 +228,13 @@ def main():
     ax.plot(x, yhat, "-", lw=2, color="#c0392b",
             label=f"{args.form} 拟合  R²={r2:.4f}")
     if args.form == "logistic":
-        ax.axvline(params["t_mid"], ls="--", lw=1.1, color="#2c3e50",
+        ax.axvline(params["t_mid"], ls="--", lw=1.35, color="#1b2631",
                    label=f"t_mid = {params['t_mid']:.0f}")
-        ax.axhline(params["floor"], ls=":", lw=.9, color="#7f8c8d")
-        ax.axhline(params["ceiling"], ls=":", lw=.9, color="#7f8c8d")
+        ax.axhline(params["floor"], ls=":", lw=1.1, color="#4a5259")
+        ax.axhline(params["ceiling"], ls=":", lw=1.1, color="#4a5259")
     else:
         for i, b in enumerate(params["breakpoints"]):
-            ax.axvline(b, ls="--", lw=1.1, color=["#2c3e50", "#8e44ad"][i % 2],
+            ax.axvline(b, ls="--", lw=1.35, color=["#1b2631", "#5b2c6f"][i % 2],
                        label=f"拐点 {i+1} = {b:.0f}")
     ax.set_xlabel("训练步数")
     ax.set_ylabel(kit.LABELS.get(args.series, args.series))
