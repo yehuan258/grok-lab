@@ -20,9 +20,9 @@ import sys
 import time
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+import kit
+
+plt = kit.style()
 
 
 def emit(payload, code=0):
@@ -74,14 +74,14 @@ def build_panels(cols, metrics):
         for m in metrics:
             ylog = m.endswith("loss")
             ylim = (-0.02, 1.02) if m.endswith("acc") else None
-            panels.append((m, [m], ylog, ylim))
+            panels.append((kit.LABELS.get(m, m), [m], ylog, ylim))
         return panels
-    return [("accuracy", ["train_acc", "val_acc"], False, (-0.02, 1.02)),
-            ("loss", ["train_loss", "val_loss"], True, None)]
+    return [("准确率", ["train_acc", "val_acc"], False, (-0.02, 1.02)),
+            ("损失（对数轴）", ["train_loss", "val_loss"], True, None)]
 
 
 def main():
-    ap = argparse.ArgumentParser(add_help=True)
+    ap = kit.Parser(add_help=True, command="plot")
     ap.add_argument("run_dir")
     ap.add_argument("--metrics", default=None, help="逗号分隔的列名，或 all")
     ap.add_argument("--xlog", action="store_true", help="横轴取对数")
@@ -156,19 +156,23 @@ def main():
     for ax, (title, series, ylog, ylim) in zip(axes, panels):
         for s in series:
             y = ema(cols[s], args.smooth) if args.smooth else cols[s]
-            ax.plot(step, y, label=s.replace("_", " "))
+            ax.plot(step, y, label=kit.LABELS.get(s, s), lw=1.5)
         ax.set_title(title)
-        ax.set_xlabel("step")
+        ax.set_xlabel("训练步数")
         if args.xlog:
             ax.set_xscale("log")
         if ylog:
             ax.set_yscale("log")
         if ylim:
             ax.set_ylim(*ylim)
-        ax.grid(alpha=.3)
         ax.legend()
         if grok:
-            ax.axvline(grok, ls="--", c="k", lw=.8, alpha=.6)
+            ax.axvline(grok, ls="--", lw=.9, c="#c0392b", alpha=.55)
+            # 标注放线左侧，避免被线穿过；头顶留一点空再画
+            ax.annotate(f"顿悟 {grok}", xy=(grok, ax.get_ylim()[1]),
+                        xytext=(-5, -12), textcoords="offset points",
+                        fontsize=8, color="#c0392b", va="top", ha="right",
+                        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="none", alpha=.75))
     fig.tight_layout()
     outdir.mkdir(parents=True, exist_ok=True)
     fig.savefig(target, dpi=args.dpi)
