@@ -170,7 +170,7 @@ def main():
     for ax, (title, series, ylog, ylim) in zip(axes, panels):
         if band:
             ax.axvspan(band[0], band[1], color="#e59866", alpha=.22, lw=0,
-                       label=f"跃迁 {band[0]}–{band[1]}")
+                       label=f"跃迁 {int(band[0])}–{int(band[1])}")
         for s in series:
             y = ema(cols[s], args.smooth) if args.smooth else cols[s]
             ax.plot(step, y, label=kit.LABELS.get(s, s), lw=1.5)
