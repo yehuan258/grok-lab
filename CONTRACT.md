@@ -1,6 +1,6 @@
 # CONTRACT —— 实验工具的约定
 
-**版本 0.2.0** ｜ 契约版本与工具版本同号，改本文件必须升版本号。
+**版本 0.3.0** ｜ 契约版本与工具版本同号，改本文件必须升版本号。
 
 > 这份文件是唯一的接口说明书。工具、AI、以及三个月后的你，都按它说话。
 > 只要遵守它，任何新工具都能自动接上；不遵守它，再好的工具也是孤岛。
@@ -22,6 +22,7 @@
 ```
 <repo>\
 ├─ CONTRACT.md                 本文件
+├─ kit.py                      公共层：信封 / 假设校验 / run_id / 绘图风格（不是命令）
 ├─ grok\                       数据集与模型（可复用库）
 │  ├─ data.py
 │  └─ model.py
@@ -32,6 +33,7 @@
 ├─ fit.py                      命令 fit
 ├─ compare.py                  命令 compare
 ├─ kb\                         知识库：都是 markdown，进 git
+│  ├─ TOOLS.md                 能力边界与融合矩阵（人读）
 │  └─ hypotheses\
 │     ├─ _template.md
 │     └─ H001-*.md
@@ -71,6 +73,7 @@
 | `figures/*.png` | plot/fit/compare | 图 |
 | `ckpt_step*.pt` | run | 检查点（按 `--ckpt-at` 指定） |
 | `tb/` | run | TensorBoard 事件（可选） |
+| `command_log.jsonl` | 各命令 | 每次调用追加一行信封（R4 的"同时落盘"落点；跨 run 的写进 `exports/command_log.jsonl`） |
 
 `metrics.csv` 列（顺序固定，后续只许在末尾追加）：
 
@@ -157,6 +160,7 @@ created: 2026-12-25
 | `range_empty` | 选定的步数区间内没有数据 |
 | `fit_no_converge` | 拟合未收敛 |
 | `not_implemented` | 命令存在但该选项未实现 |
+| `bad_usage` | 命令行参数本身不合法（拼错、越界、互斥冲突）——argparse 层就要吐信封 |
 
 这条信封是"工具融合"的技术前提：**下游只读 JSON，不读 CSV、不读图。**
 
@@ -164,11 +168,11 @@ created: 2026-12-25
 
 | | |
 |---|---|
-| 输入 | `--hypothesis H001` + 全部训练参数 + `--run-id`（可选，缺省自动生成） |
+| 输入 | `--hypothesis H001` + 全部训练参数 + `--run-id`（可选，缺省自动生成）+ `--from-config`（消费 sweep 冻结的配置）+ `--tag` + `--dry-run` |
 | 产物 | `runs/<run_id>/` 全套 |
-| JSON | `run_dir`, `summary{t_grok, final_val_acc, wall_time_s}`, `artifacts[]` |
+| JSON | `run_dir`, `summary{t_grok, final_val_acc, wall_time_s}`, `artifacts[]`, `params_defaulted[]` |
 
-**第 0 步必须是假设校验**（见 §4 R1）。
+**第 0 步必须是假设校验**（见 §4 R1）。`--from-config` 时冻结值优先于命令行，冲突项写进 `params_overridden`。
 
 ### 3.2 `plot` —— 一个 run 出图
 
@@ -281,13 +285,23 @@ created: 2026-12-25
 
 ---
 
-## 附：当前状态（v0.1.0 起）
+## 附：当前状态（v0.3.0）
 
-| 命令 | 状态 |
+| 命令 | 状态 | 说明 |
+|---|---|---|
+| `run` | ✅ | `train.py`。R1 假设校验、`overrides.txt`、假设指纹、JSON 信封、`--dry-run` 预期耗时齐备 |
+| `plot` | ✅ | 符合 R5；统一风格（中文标签、防覆盖、t_grok 标注） |
+| `sweep` | ✅ | 展开即冻结（R2），子进程调 `run --from-config`，出汇总表；失败项不中断整批 |
+| `ls` | ✅ | 三态判定（done/running/broken），兼容 v0.1 扁平 config |
+| `fit` | ✅ | `logistic`（参数 + 95% CI + R² + AIC）与 `segmented`（分位数粗搜 + 最小二乘精修） |
+| `compare` | ✅ | 多 run 叠加，`--align t_mid` 归一化坍缩，t_mid 来源如实标注 |
+
+能力边界、融合矩阵、已知不稳点见 `kb/TOOLS.md`。
+
+### 变更记录
+
+| 版本 | 改动 |
 |---|---|
-| `run` | ✅ 已实现（`train.py`），待补：`--hypothesis` 校验、`overrides.txt`、JSON 信封 |
-| `plot` | ✅ 已实现（`plot.py`），已符合 R5（`--list` / `--dry-run` / 差集提示 / 防覆盖） |
-| `sweep` | ⬜ 未实现 |
-| `ls` | ⬜ 未实现 |
-| `fit` | ⬜ 未实现 |
-| `compare` | ⬜ 未实现 |
+| 0.3.0 | 实现 `sweep` / `ls` / `fit` / `compare`；抽出公共层 `kit.py`；`run` 补齐 R1/R3/R4；新增 `from-config`、`limit`、`jobs`、`knots`、`fields` 参数；新增产物 `command_log.jsonl`；新增 `kb/TOOLS.md`；统一绘图风格；移除 `run` 里从未生效的 `--eval-every`（PATCH 级：它原本就不做任何事） |
+| 0.2.0 | 新增 R5 差集披露；`plot` 按 R5 重写（`--list` / `--dry-run` / used·unused / 防覆盖） |
+| 0.1.0 | 目录契约、产物规格、错误码表、R1–R4、`run` 与 `plot` 初版 |
