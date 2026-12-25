@@ -172,7 +172,8 @@ def main():
             ax.annotate(f"顿悟 {grok}", xy=(grok, ax.get_ylim()[1]),
                         xytext=(-5, -12), textcoords="offset points",
                         fontsize=8, color="#c0392b", va="top", ha="right",
-                        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="none", alpha=.75))
+                        bbox=dict(boxstyle="round,pad=0.2", fc="white",
+                                  ec="#c0392b", lw=.4, alpha=1.0))
     fig.tight_layout()
     outdir.mkdir(parents=True, exist_ok=True)
     fig.savefig(target, dpi=args.dpi)
