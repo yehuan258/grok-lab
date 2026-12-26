@@ -31,7 +31,7 @@ CMD = "run"
 # 这些旋钮会进 config 的 params；--hypothesis/--run-id 等流程参数不进
 TRAIN_KEYS = ["op", "p", "train_frac", "layers", "d_model", "heads", "mlp_ratio",
               "act", "ln", "init_scale", "lr", "wd", "beta2", "warmup", "batch_size",
-              "steps", "log_every", "ckpt_at", "seed"]
+              "steps", "log_every", "ckpt_at", "seed", "split_seed"]
 
 
 def parse_args():
@@ -63,6 +63,8 @@ def parse_args():
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--ckpt-at", default="")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--split-seed", type=int, default=-1,
+                    help="数据划分用种子；-1=跟随 --seed（默认，即旧行为）")
     ap.add_argument("--tensorboard", action="store_true")
     # R5
     ap.add_argument("--list", action="store_true")
@@ -150,6 +152,10 @@ def main():
     if bs < 0:
         raise SystemExit(kit.die(CMD, "bad_usage",
                                  f"--batch-size 不能为负（当前 {bs}）；0 表示全批量", rid))
+    ss = int(params.get("split_seed", -1))
+    if ss < -1:
+        raise SystemExit(kit.die(CMD, "bad_usage",
+                                 f"--split-seed 只能是 -1（跟随 --seed）或 >=0，当前 {ss}", rid))
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(params["seed"])
     run_dir.mkdir(parents=True, exist_ok=False)
@@ -163,8 +169,12 @@ def main():
     (run_dir / "overrides.txt").write_text(" ".join(shlex.quote(a) for a in sys.argv) + "\n",
                                            encoding="utf-8")
 
+    split_seed_arg = int(params.get("split_seed", -1))
+    split_seed = split_seed_arg if split_seed_arg >= 0 else int(params["seed"])
     (xtr, ytr), (xva, yva), p = make_dataset(params["p"], params["op"],
-                                             params["train_frac"], params["seed"])
+                                             params["train_frac"], split_seed)
+    if split_seed_arg >= 0 and split_seed_arg != int(params["seed"]):
+        print(f"[split] 切分种子 {split_seed}（与初始化种子 {params['seed']} 分离）", flush=True)
     xtr, ytr, xva, yva = xtr.to(dev), ytr.to(dev), xva.to(dev), yva.to(dev)
 
     model = TinyTransformer(p=p, d_model=params["d_model"], n_heads=params["heads"],
@@ -268,6 +278,7 @@ def main():
                "batch_size": bs if use_sample else n_tr,
                "samples_per_step": bs if use_sample else n_tr,
                "epochs_total": round(params["steps"] * (bs if use_sample else n_tr) / n_tr, 3),
+               "split_seed_effective": split_seed,
                "final_train_loss": last[0], "final_train_acc": last[1],
                "final_val_loss": last[2], "final_val_acc": last[3],
                "t_grok": grok, "first_reach": {str(k): v for k, v in first_reach.items()},
