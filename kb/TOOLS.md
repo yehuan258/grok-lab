@@ -97,6 +97,8 @@
 | 旧 run 兼容 | v0.1 生成的目录 | 参数列显示 None / t_grok 丢失 | 已做兼容：读扁平 config 与旧 summary 键名 |
 | **`t_grok` 会撒谎** | 先泛化后崩回（H005 的 d=16 @ D=0.9） | `t_grok=1550` 但终值 0.6915，判据只看"曾经到 0.9" | **判定必须同时看峰值与终值**；R 用 t(val≥0.98)/t(train≥0.99) 复算，不要只读 summary |
 | 步与 epoch 混淆 | 用了 `--batch-size` | 同样 40k 步，小 batch 只跑了几个 epoch | 横轴与判据统一用 `epochs_total`（summary 里有） |
+| **平滑把头尾拉向 0** | 自己写脚本用 `np.convolve(y, k, mode="same")` | 曲线首尾出现假"崩回"，像是 collapse | 两端用 `np.pad(mode="edge")` 补再 `mode="valid"`；H006 踩过一次，所有面板末尾都掉到 0.5 |
+| **换 batch 忘改 lr** | 想比"batch 有没有效应" | 每 epoch 更新次数随 batch 反比变，测到的是有效学习率 | 要么固定 lr 并把结论写成"协议相关"，要么 lr 按 `B/N` 补偿；H006 两组都跑了才分得清 |
 
 ---
 
