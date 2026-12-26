@@ -1,6 +1,6 @@
 # CONTRACT —— 实验工具的约定
 
-**版本 0.3.0** ｜ 契约版本与工具版本同号，改本文件必须升版本号。
+**版本 0.4.0** ｜ 契约版本与工具版本同号，改本文件必须升版本号。
 
 > 这份文件是唯一的接口说明书。工具、AI、以及三个月后的你，都按它说话。
 > 只要遵守它，任何新工具都能自动接上；不遵守它，再好的工具也是孤岛。
@@ -170,9 +170,15 @@ created: 2026-12-25
 |---|---|
 | 输入 | `--hypothesis H001` + 全部训练参数 + `--run-id`（可选，缺省自动生成）+ `--from-config`（消费 sweep 冻结的配置）+ `--tag` + `--dry-run` |
 | 产物 | `runs/<run_id>/` 全套 |
-| JSON | `run_dir`, `summary{t_grok, final_val_acc, wall_time_s}`, `artifacts[]`, `params_defaulted[]` |
+| JSON | `run_dir`, `summary{t_grok, final_val_acc, wall_time_s, batch_size, samples_per_step, epochs_total}`, `artifacts[]`, `params_defaulted[]` |
 
 **第 0 步必须是假设校验**（见 §4 R1）。`--from-config` 时冻结值优先于命令行，冲突项写进 `params_overridden`。
+
+**`--batch-size`（v0.4.0 新增）**：`0`（默认）= 全批量，1 step = 1 epoch，与 v0.3 行为逐位一致；
+`>0 且 < 训练集` = 每步有放回采样这么多样本，采样器种子由 `seed*7919+13` 派生；
+`>= 训练集` = 按全批量处理并打印提示；**负数 → `bad_usage`，且必须在 `mkdir` 之前拒绝**
+（否则会留下空 run 目录）。
+注意步的语义随之改变：判定 `t_grok` / `R` 时横轴必须是 `epochs_total`，不是 step。
 
 ### 3.2 `plot` —— 一个 run 出图
 
@@ -285,7 +291,7 @@ created: 2026-12-25
 
 ---
 
-## 附：当前状态（v0.3.0）
+## 附：当前状态（v0.4.0）
 
 | 命令 | 状态 | 说明 |
 |---|---|---|
@@ -302,6 +308,7 @@ created: 2026-12-25
 
 | 版本 | 改动 |
 |---|---|
+| 0.4.0 | `run` 新增 `--batch-size`（0=全批量，与 0.3 逐位一致；>0 有放回采样）；`summary.json` 新增 `batch_size` / `samples_per_step` / `epochs_total`；`--batch-size` 为负时在建目录前以 `bad_usage` 拒绝 |
 | 0.3.0 | 实现 `sweep` / `ls` / `fit` / `compare`；抽出公共层 `kit.py`；`run` 补齐 R1/R3/R4；新增 `from-config`、`limit`、`jobs`、`knots`、`fields` 参数；新增产物 `command_log.jsonl`；新增 `kb/TOOLS.md`；统一绘图风格；移除 `run` 里从未生效的 `--eval-every`（PATCH 级：它原本就不做任何事） |
 | 0.2.0 | 新增 R5 差集披露；`plot` 按 R5 重写（`--list` / `--dry-run` / used·unused / 防覆盖） |
 | 0.1.0 | 目录契约、产物规格、错误码表、R1–R4、`run` 与 `plot` 初版 |

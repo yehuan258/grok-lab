@@ -1,6 +1,6 @@
 # TOOLS —— 六个命令各自能做什么、不能做什么、怎么拼起来
 
-对应 `CONTRACT.md` v0.3.0。这份文件回答三个问题：**每个工具的边界在哪、两个工具拼起来多出什么、哪里会不稳。**
+对应 `CONTRACT.md` v0.4.0。这份文件回答三个问题：**每个工具的边界在哪、两个工具拼起来多出什么、哪里会不稳。**
 
 ---
 
@@ -15,8 +15,9 @@
 | 能 | 按给定参数训练一个模型，产出全套可追溯产物（config / overrides / metrics / summary / ckpt / tb） |
 | 不能 | 不能扫参数（那是 `sweep`）、不能出图（`plot`）、不能拟合（`fit`）、不能判断结果是否支持假设（人判断） |
 | 硬约束 | 必须给 `--hypothesis`，假设缺 Claim 或判定标准直接拒绝，**不建目录、不加载数据**（R1） |
-| 边界情况 | 目录已存在 → `run_exists`，永不覆盖；`--from-config` 时 CLI 与冻结值冲突 → 以冻结值为准并披露 |
+| 边界情况 | 目录已存在 → `run_exists`，永不覆盖；`--from-config` 时 CLI 与冻结值冲突 → 以冻结值为准并披露；`--batch-size` 为负 → `bad_usage`，在建目录**之前**拒绝 |
 | 稳不稳 | **最稳**。只依赖 torch 和数据集，失败一定是环境或参数错误，错误信息直接可读 |
+| 新增能力（v0.4.0） | `--batch-size B`：`0`=全批量（与旧版逐位一致），`B<N`=每步有放回采样 B 条，`B>=N`=按全批量并提示。summary 里带 `samples_per_step` / `epochs_total`，**判定顿悟时横轴必须用 epochs_total，不能用 step** |
 
 ### `plot` —— 一个 run 出图
 
@@ -94,6 +95,8 @@
 | 子进程开销 | sweep 跑短任务（<2000 步） | 启动 8 s 比训练还长 | 短任务直接用 run 循环，别用 sweep |
 | 并发 OOM | `--jobs > 1` 且模型较大 | CUDA out of memory | 保持 jobs=1，或减小 d_model |
 | 旧 run 兼容 | v0.1 生成的目录 | 参数列显示 None / t_grok 丢失 | 已做兼容：读扁平 config 与旧 summary 键名 |
+| **`t_grok` 会撒谎** | 先泛化后崩回（H005 的 d=16 @ D=0.9） | `t_grok=1550` 但终值 0.6915，判据只看"曾经到 0.9" | **判定必须同时看峰值与终值**；R 用 t(val≥0.98)/t(train≥0.99) 复算，不要只读 summary |
+| 步与 epoch 混淆 | 用了 `--batch-size` | 同样 40k 步，小 batch 只跑了几个 epoch | 横轴与判据统一用 `epochs_total`（summary 里有） |
 
 ---
 

@@ -30,8 +30,8 @@ CMD = "run"
 
 # 这些旋钮会进 config 的 params；--hypothesis/--run-id 等流程参数不进
 TRAIN_KEYS = ["op", "p", "train_frac", "layers", "d_model", "heads", "mlp_ratio",
-              "act", "ln", "init_scale", "lr", "wd", "beta2", "warmup", "steps",
-              "log_every", "ckpt_at", "seed"]
+              "act", "ln", "init_scale", "lr", "wd", "beta2", "warmup", "batch_size",
+              "steps", "log_every", "ckpt_at", "seed"]
 
 
 def parse_args():
@@ -57,6 +57,8 @@ def parse_args():
     ap.add_argument("--wd", type=float, default=1.0)
     ap.add_argument("--beta2", type=float, default=0.98)
     ap.add_argument("--warmup", type=int, default=10)
+    ap.add_argument("--batch-size", type=int, default=0,
+                    help="0=全批量（默认，1 step=1 epoch）；>0 每步有放回采这么多样本")
     ap.add_argument("--steps", type=int, default=40000)
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--ckpt-at", default="")
@@ -85,7 +87,7 @@ def resolve_params(args, frozen=None):
     if not frozen:
         return cli, []
     params = dict(frozen.get("params") or {})
-    drift = [k for k in TRAIN_KEYS if k in cli and params.get(k) != cli[k]]
+    drift = [k for k in TRAIN_KEYS if k in cli and params.get(k, cli[k]) != cli[k]]
     return params, drift
 
 
@@ -143,6 +145,11 @@ def main():
                               "params_defaulted": defaulted})
 
     # ---- 正式开跑
+    # 参数合法性必须在建目录之前判完，否则会留下空 run 目录（污染 runs/）
+    bs = int(params.get("batch_size") or 0)
+    if bs < 0:
+        raise SystemExit(kit.die(CMD, "bad_usage",
+                                 f"--batch-size 不能为负（当前 {bs}）；0 表示全批量", rid))
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(params["seed"])
     run_dir.mkdir(parents=True, exist_ok=False)
@@ -169,6 +176,16 @@ def main():
           + (f" | 预期 {kit.fmt_sec(eta)}" if eta else ""), flush=True)
     print(f"[假设] {hyp['id']} :: {hyp['claim'][:70]}", flush=True)
 
+    # 每步样本数：0 或 >= 训练集大小视为全批量（1 step = 1 epoch）
+    n_tr = len(ytr)
+    use_sample = 0 < bs < n_tr
+    gen = torch.Generator().manual_seed(int(params["seed"]) * 7919 + 13)
+    xb, yb = xtr, ytr
+    if use_sample:
+        print(f"[batch] 每步 {bs} 条（有放回采样），1 epoch ≈ {n_tr / bs:.2f} 步", flush=True)
+    elif bs:
+        print(f"[batch] --batch-size={bs} >= 训练集 {n_tr}，按全批量处理", flush=True)
+
     opt = torch.optim.AdamW(model.parameters(), lr=params["lr"],
                             weight_decay=params["wd"], betas=(0.9, params["beta2"]))
     sched = torch.optim.lr_scheduler.LambdaLR(
@@ -193,7 +210,10 @@ def main():
         for step in range(1, params["steps"] + 1):
             ts = time.time()
             model.train()
-            loss = F.cross_entropy(model(xtr), ytr)
+            if use_sample:
+                idx = torch.randint(0, n_tr, (bs,), generator=gen).to(dev)
+                xb, yb = xtr[idx], ytr[idx]
+            loss = F.cross_entropy(model(xb), yb)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -245,6 +265,9 @@ def main():
     wall = round(time.time() - t0, 1)
     summary = {"run_id": rid, "hypothesis": hyp["id"], "params": n_params,
                "steps": params["steps"],
+               "batch_size": bs if use_sample else n_tr,
+               "samples_per_step": bs if use_sample else n_tr,
+               "epochs_total": round(params["steps"] * (bs if use_sample else n_tr) / n_tr, 3),
                "final_train_loss": last[0], "final_train_acc": last[1],
                "final_val_loss": last[2], "final_val_acc": last[3],
                "t_grok": grok, "first_reach": {str(k): v for k, v in first_reach.items()},
